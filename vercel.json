@@ -1,0 +1,6 @@
+{
+  "framework": "vite",
+  "buildCommand": "VITE_STAYFINDER_MODE=browser npm run build",
+  "outputDirectory": "dist",
+  "rewrites": [{"source": "/(.*)", "destination": "/index.html"}]
+}
