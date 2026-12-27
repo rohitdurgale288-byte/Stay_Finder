@@ -1,9 +1,0 @@
-node_modules
-dist
-data
-work
-outputs
-.git
-.env*
-*.local
-*.sqlite*

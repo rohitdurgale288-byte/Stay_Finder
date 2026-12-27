@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialProperties } from '../src/data.js';
-import { coordinates, distanceKm, monthlyCost, bestValues } from '../src/services/propertyFacts.js';
-import { filterListings } from '../src/services/listingSearch.js';
-import { matchRoommates } from '../src/services/roommateMatch.js';
-import { answerQuestion } from '../src/services/stayAssistant.js';
-import { toggleSelection } from '../src/services/comparisonSelection.js';
-import { createOpenAIProvider, recommendWithProvider } from '../server/aiService.js';
-import { requestNearby } from '../src/services/maps.js';
-import { getDeviceLocation, getApproximateLocation } from '../src/services/deviceLocation.js';
-import { nearbyFlats } from '../src/services/propertyFacts.js';
+import { initialProperties } from './src/core.js';
+import { coordinates, distanceKm, monthlyCost, bestValues } from './src/core.js';
+import { filterListings } from './src/core.js';
+import { matchRoommates } from './src/core.js';
+import { answerQuestion } from './src/core.js';
+import { toggleSelection } from './src/core.js';
+import { createOpenAIProvider, recommendWithProvider } from './server/services.js';
+import { requestNearby } from './src/core.js';
+import { getDeviceLocation, getApproximateLocation } from './src/core.js';
+import { nearbyFlats } from './src/core.js';
 
 test('map coordinates require actual valid values', () => {
   assert.equal(coordinates(initialProperties[0]), null);
@@ -108,4 +108,65 @@ test('location retries with network accuracy when precise lookup fails', async (
   }};
   assert.deepEqual(await getDeviceLocation(geo), {lat:18.5,lng:73.8});
   assert.deepEqual(attempts, [true,false]);
+});
+
+import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createSharedDataApi } from './server/services.js';
+import { mergeCollection } from './src/core.js';
+
+async function call(api, name, method = 'GET', body) {
+  return new Promise(resolve => {
+    const req = new EventEmitter();
+    req.url = '/api/shared/' + name; req.method = method; req.destroy = () => {};
+    const res = {writeHead(status) { this.status = status; }, end(text) { resolve({status:this.status,body:JSON.parse(text)}); }};
+    api.middleware(req,res,() => { throw new Error('Unexpected route'); });
+    if (method === 'PUT') { req.emit('data',JSON.stringify(body)); req.emit('end'); }
+  });
+}
+test('shared collections persist and reject stale revisions', async () => {
+  const dir = mkdtempSync(join(tmpdir(),'stayfinder-test-'));
+  const file = join(dir,'test.sqlite');
+  let api = createSharedDataApi(file);
+  try {
+    const initial = await call(api,'bookings');
+    assert.equal(initial.status,200);
+    const saved = await call(api,'bookings','PUT',{revision:initial.body.revision,items:[{id:1,status:'Pending'}]});
+    assert.equal(saved.status,200);
+    assert.equal((await call(api,'bookings','PUT',{revision:0,items:[]})).status,409);
+    api.close(); api = createSharedDataApi(file);
+    assert.equal((await call(api,'bookings')).body.items[0].status,'Pending');
+  } finally { api.close(); rmSync(dir,{recursive:true,force:true}); }
+});
+test('merging retains independent updates', () => {
+  const base = [{id:1,value:'old'}];
+  const local = [{id:1,value:'new'}];
+  const remote = [{id:1,value:'old'},{id:2,value:'another'}];
+  assert.deepEqual(mergeCollection(base,local,remote),[{id:1,value:'new'},{id:2,value:'another'}]);
+});
+
+import { calculateRent, matchProperties, slotTaken } from './src/core.js';
+
+test('rent estimates include one-time deposits separately', () => {
+  assert.deepEqual(calculateRent({rent:'8000',deposit:'16000',food:'2000',electricity:'500',other:'300'}),
+    {monthly:10800,upfront:26800});
+  assert.deepEqual(calculateRent({rent:5000,food:''}), {monthly:5000,upfront:5000});
+});
+test('matches respect budget and explain preferred results', () => {
+  const listings = [
+    {id:'a',price:8000,area:'Pune',city:'Pune',college:'MIT',availableRooms:1},
+    {id:'b',price:12000,area:'Pune',city:'Pune',college:'MIT'},
+    {id:'c',price:7000,area:'Delhi',city:'Delhi',college:'DU'}
+  ];
+  const matches = matchProperties(listings,{budget:10000,location:'Pune',college:'MIT'});
+  assert.deepEqual(matches.map(m => m.property.id), ['a','c']);
+  assert.equal(matches[0].score,100);
+  assert.ok(matches[0].reasons.includes('Within budget'));
+});
+test('cancelled or declined visits release a slot', () => {
+  const booking = {propertyId:'a',date:'2030-01-01',time:'10:00',status:'Pending'};
+  assert.equal(slotTaken([booking],'a',booking.date,booking.time),true);
+  assert.equal(slotTaken([{...booking,status:'Cancelled'}],'a',booking.date,booking.time),false);
 });

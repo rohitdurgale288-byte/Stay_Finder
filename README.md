@@ -6,10 +6,6 @@ A responsive student housing demo built with React, React Router, Tailwind CSS, 
 
 ![StayFinder homepage](docs/screenshots/home.jpg)
 
-| Property details | Student dashboard |
-| --- | --- |
-| ![Property details](docs/screenshots/property.jpg) | ![Student dashboard](docs/screenshots/dashboard.jpg) |
-
 ## Run locally
 
 Use Node.js 24 or newer.
@@ -25,17 +21,9 @@ Open http://127.0.0.1:3000. The server creates `data/stayfinder.sqlite` on first
 
 For development with live reload, run `npm run dev`.
 
-## Run with Docker
-
-```sh
-docker compose up --build
-```
-
-Open http://127.0.0.1:3000. The named volume retains the SQLite database across container restarts.
-
 ## Optional integrations
 
-Set `VITE_GOOGLE_MAPS_API_KEY` and optionally `VITE_GOOGLE_MAP_ID` in `.env.local` before building for maps and nearby search. For Docker builds, supply these variables to Compose with `docker compose --env-file .env.local up --build`.
+Set `VITE_GOOGLE_MAPS_API_KEY` and optionally `VITE_GOOGLE_MAP_ID` in `.env.local` before building for maps and nearby search. 
 
 Set `OPENAI_API_KEY` and optionally `OPENAI_MODEL` in the server environment for opt-in AI recommendations. Without a key, recommendations use local ranking. Live provider calls may incur charges.
 
@@ -50,4 +38,11 @@ Set `OPENAI_API_KEY` and optionally `OPENAI_MODEL` in the server environment for
 
 This is a **sample-data project demo**. Account types and profiles are local preferences, and shared demo records are visible to participants. Do not enter real student information. Real account integration and private user-specific data handling remain incomplete.
 
-See [Shared services](SHARED_SERVICES.md) and [Phase 3 notes](PHASE3.md) for additional context. Property photos are bundled in `public/images`.
+The local Node server stores shared demo data in `data/stayfinder.sqlite` (override with `STAYFINDER_DB`). The Vercel build uses browser-local storage instead. Property photos are bundled in `public/images`.
+
+## Layout
+
+- `src/app.jsx` contains the UI, `src/core.js` the shared logic and `src/styles.css` the styles.
+- `server/index.js` runs the local server and `server/services.js` contains its services.
+- `tests.js` contains the test suite.
+- `vercel.json` configures the browser demo deployment.
